@@ -188,7 +188,9 @@ Notion을 CMS(Content Management System)로 활용한 개인 기술 블로그 �
 
 ## 구현 단계
 
-### 1단계: 프로젝트 초기 설정 (30분)
+### 1단계: 애플리케이션 골격 구축
+
+#### 1.1 프로젝트 초기 설정
 - [ ] Next.js 15 프로젝트 생성
   ```bash
   npx create-next-app@latest notion-blog --typescript --tailwind --app
@@ -207,59 +209,235 @@ Notion을 CMS(Content Management System)로 활용한 개인 기술 블로그 �
   npm install lucide-react
   ```
 
-### 2단계: Notion API 설정 (20분)
-- [ ] Notion Integration 생성 (https://www.notion.so/my-integrations)
-- [ ] API 키 발급
+#### 1.2 프로젝트 구조 설정
+- [ ] 디렉토리 구조 생성
+  ```
+  ├── app/              # Next.js App Router
+  ├── components/       # React 컴포넌트
+  ├── lib/             # 유틸리티 및 API
+  ├── types/           # TypeScript 타입
+  └── public/          # 정적 파일
+  ```
+- [ ] 환경변수 설정
+  - `.env.local` 생성
+  - `.env.example` 템플릿 작성
+- [ ] 기본 설정 파일
+  - `next.config.js` 설정
+  - `tailwind.config.ts` 커스터마이징
+  - `tsconfig.json` 경로 별칭 설정
+
+#### 1.3 레이아웃 골격 구성
+- [ ] `app/layout.tsx` - 루트 레이아웃
+  - HTML 구조
+  - 메타데이터 기본 설정
+  - 폰트 최적화 (Next.js Font)
+- [ ] `app/globals.css` - 전역 스타일
+  - Tailwind 기본 설정
+  - CSS 변수 정의
+  - 다크모드 준비 (선택)
+
+---
+
+### 2단계: 공통 모듈/컴포넌트 정의
+
+#### 2.1 TypeScript 타입 시스템 구축
+- [ ] `types/notion.ts` - Notion 관련 타입
+  ```typescript
+  interface Post {
+    id: string;
+    title: string;
+    slug: string;
+    category: string;
+    tags: string[];
+    published: string;
+    status: 'draft' | 'published';
+    description?: string;
+    cover?: string;
+  }
+
+  interface NotionBlock {
+    type: string;
+    content: any;
+  }
+  ```
+- [ ] `types/common.ts` - 공통 타입
+  - 페이지 props 타입
+  - 컴포넌트 props 타입
+
+#### 2.2 공통 UI 컴포넌트
+- [ ] Layout 컴포넌트
+  - `components/layout/Header.tsx` - 네비게이션, 로고
+  - `components/layout/Footer.tsx` - 저작권, 소셜 링크
+  - `components/layout/Container.tsx` - 반응형 컨테이너
+
+- [ ] shadcn/ui 컴포넌트 설치
+  ```bash
+  npx shadcn-ui@latest add card
+  npx shadcn-ui@latest add button
+  npx shadcn-ui@latest add badge
+  ```
+
+#### 2.3 유틸리티 함수
+- [ ] `lib/utils.ts` - 공통 유틸리티
+  - 날짜 포맷팅
+  - 슬러그 생성
+  - 텍스트 처리
+- [ ] `lib/constants.ts` - 상수 정의
+  - 사이트 메타데이터
+  - 카테고리 색상 매핑
+
+---
+
+### 3단계: 공통 API 레이어 구축
+
+#### 3.1 Notion API 설정
+- [ ] Notion Integration 생성
+  - https://www.notion.so/my-integrations 접속
+  - API 키 발급
 - [ ] Notion 데이터베이스 생성
   - Title, Category, Tags, Published, Status 속성 추가
+  - 샘플 데이터 입력
 - [ ] 데이터베이스를 Integration에 연결
-- [ ] 환경변수 설정 (`.env.local`)
+- [ ] 환경변수 설정
   ```env
   NOTION_API_KEY=secret_xxx
   NOTION_DATABASE_ID=xxx
   ```
 
-### 3단계: Notion API 연동 코드 작성 (1시간)
-- [ ] `lib/notion.ts` - Notion 클라이언트 초기화
-- [ ] `lib/notion-api.ts` - API 함수
-  - `getPosts()` - 글 목록 가져오기
-  - `getPostBySlug()` - 개별 글 가져오기
-  - `getCategories()` - 카테고리 목록
-- [ ] 타입 정의 (`types/notion.ts`)
+#### 3.2 Notion 클라이언트 초기화
+- [ ] `lib/notion/client.ts` - Notion 클라이언트
+  ```typescript
+  import { Client } from '@notionhq/client';
 
-### 4단계: 글 목록 페이지 구현 (1시간)
-- [ ] `app/page.tsx` - 홈 페이지
+  export const notion = new Client({
+    auth: process.env.NOTION_API_KEY,
+  });
+
+  export const DATABASE_ID = process.env.NOTION_DATABASE_ID!;
+  ```
+
+#### 3.3 API 함수 레이어 구현
+- [ ] `lib/notion/api.ts` - 데이터 fetching 함수
+  - `getPosts()` - 전체 글 목록 조회
+    - 필터링: Status = 'published'
+    - 정렬: Published 날짜 기준 내림차순
+  - `getPostBySlug(slug: string)` - 슬러그로 글 조회
+  - `getPostContent(pageId: string)` - 페이지 콘텐츠 조회
+  - `getCategories()` - 카테고리 목록 조회
+
+- [ ] `lib/notion/parser.ts` - Notion 데이터 파싱
+  - 데이터베이스 속성 → Post 타입 변환
+  - Notion 블록 → 렌더링 가능한 구조로 변환
+
+#### 3.4 캐싱 및 최적화
+- [ ] Next.js fetch 캐싱 설정
+  ```typescript
+  export const revalidate = 60; // 60초마다 재검증
+  ```
+- [ ] 에러 처리 레이어
+  - try-catch 래퍼
+  - 에러 로깅
+
+---
+
+### 4단계: 개별 기능을 공통 기반 위에 구현
+
+#### 4.1 홈 페이지 (글 목록)
+- [ ] `app/page.tsx` 구현
+  - `getPosts()` API 호출
+  - 서버 컴포넌트로 구현
+  - 메타데이터 설정
+
 - [ ] `components/PostCard.tsx` - 글 카드 컴포넌트
-- [ ] `components/Header.tsx` - 헤더
-- [ ] `components/Footer.tsx` - 푸터
-- [ ] 스타일링 (Tailwind CSS)
+  - 제목, 설명, 카테고리, 태그 표시
+  - 썸네일 이미지 (있을 경우)
+  - 작성일 표시
+  - Tailwind CSS 스타일링
 
-### 5단계: 글 상세 페이지 구현 (2시간)
+- [ ] `components/PostList.tsx` - 글 목록 컨테이너
+  - Grid 레이아웃
+  - 반응형 처리
+
+#### 4.2 글 상세 페이지
 - [ ] `app/posts/[slug]/page.tsx` - 동적 라우트
-- [ ] `components/NotionRenderer.tsx` - Notion 블록 렌더링
-  - paragraph, heading, code, list 등
-- [ ] 코드 하이라이팅 (선택: Prism.js 또는 Shiki)
-- [ ] 메타데이터 표시 컴포넌트
+  - `getPostBySlug()` 로 글 데이터 조회
+  - `getPostContent()` 로 콘텐츠 조회
+  - `generateStaticParams()` 구현 (Static Generation)
+  - 메타데이터 동적 생성
 
-### 6단계: 스타일링 및 반응형 (1시간)
-- [ ] Tailwind CSS로 전체 레이아웃 스타일링
-- [ ] 모바일 반응형 테스트
-- [ ] shadcn/ui 컴포넌트 활용 (Card, Button 등)
-- [ ] 폰트 최적화 (Next.js Font)
+- [ ] `components/notion/NotionRenderer.tsx` - 블록 렌더러
+  - Heading 블록 (h1, h2, h3)
+  - Paragraph 블록
+  - List 블록 (bulleted, numbered)
+  - Code 블록 (하이라이팅)
+  - Quote 블록
+  - Callout 블록
+  - Image 블록
+  - Divider 블록
 
-### 7단계: 배포 (30분)
-- [ ] Vercel에 프로젝트 연결
-- [ ] 환경변수 설정 (Vercel 대시보드)
-- [ ] 배포 및 테스트
-- [ ] 커스텀 도메인 연결 (선택)
+- [ ] `components/post/PostMeta.tsx` - 메타 정보 표시
+  - 작성일, 카테고리, 태그
+  - 공유 버튼 (선택)
 
-### 8단계: 추가 기능 (선택)
-- [ ] 카테고리 필터링 페이지
-- [ ] 검색 기능 (Algolia 또는 클라이언트 검색)
-- [ ] 다크 모드 토글
-- [ ] SEO 최적화 (메타 태그, OG 이미지)
-- [ ] Google Analytics
-- [ ] 댓글 시스템 (utterances)
+#### 4.3 카테고리 페이지
+- [ ] `app/category/[category]/page.tsx` - 카테고리별 필터링
+  - URL 파라미터로 카테고리 추출
+  - `getPosts({ category })` 필터링 조회
+  - 글 목록 표시 (PostCard 재사용)
+
+- [ ] `components/CategoryNav.tsx` - 카테고리 네비게이션
+  - `getCategories()` 호출
+  - 카테고리 목록 표시
+  - 현재 카테고리 하이라이트
+
+#### 4.4 스타일링 및 반응형
+- [ ] 전체 레이아웃 스타일링
+  - Tailwind CSS 유틸리티 클래스
+  - shadcn/ui 컴포넌트 활용
+
+- [ ] 반응형 디자인
+  - 모바일 (< 640px)
+  - 태블릿 (640px - 1024px)
+  - 데스크톱 (> 1024px)
+
+- [ ] 접근성 (a11y)
+  - Semantic HTML
+  - ARIA 속성
+  - 키보드 네비게이션
+
+#### 4.5 배포
+- [ ] Vercel 배포 설정
+  - GitHub 저장소 연결
+  - 프로젝트 설정
+  - 환경변수 추가 (NOTION_API_KEY, NOTION_DATABASE_ID)
+
+- [ ] 빌드 및 배포
+  - Production 빌드 테스트
+  - 배포 확인
+  - 도메인 연결 (선택)
+
+#### 4.6 추가 기능 (Post-MVP)
+- [ ] 검색 기능
+  - 클라이언트 검색 또는 Algolia 연동
+  - 검색 UI 컴포넌트
+
+- [ ] 페이지네이션
+  - 무한 스크롤 또는 페이지 번호
+
+- [ ] 다크 모드
+  - next-themes 패키지
+  - 토글 버튼
+
+- [ ] SEO 최적화
+  - Sitemap 생성 (`app/sitemap.ts`)
+  - robots.txt 설정 (`app/robots.ts`)
+  - OG 이미지 생성
+
+- [ ] Analytics
+  - Google Analytics 또는 Vercel Analytics
+
+- [ ] 댓글 시스템
+  - utterances 또는 giscus 연동
 
 ---
 
